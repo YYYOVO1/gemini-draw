@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gemini Draw"
+  short_description: "通过 Gemini 网页生成科研图，核验下载尺寸，区分原图与预览"
+  default_prompt: "使用 $gemini-draw 绘制一张中文科研原理图，下载并核对原图尺寸。"

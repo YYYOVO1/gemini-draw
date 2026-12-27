@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Gemini Draw · 本地图片保存</title>
+<style>body{margin:7vh auto;padding:0 22px;max-width:860px;font:16px/1.7 system-ui;color:#173d39;background:#f6f9f8}h1{font-size:26px}small{letter-spacing:.15em}#zone{border:2px dashed #599c90;border-radius:14px;background:white;padding:28px;text-align:center}img{display:block;max-width:100%;max-height:55vh;margin:1em auto}a{background:#07584e;color:white;padding:10px 18px;border-radius:9px}input{max-width:100%}</style>
+<small>GEMINI DRAW / LOCAL</small><h1>核对并保存图片</h1>
+<p>在 Gemini 图片菜单点击「复制」，回到此页按 Ctrl + V 或 ⌘ + V。也可选择刚下载的文件。只在本页处理，不上传。</p>
+<div id="zone" tabindex="0">在这里粘贴图片，或 <input id="choose" type="file" accept="image/png,image/webp,image/jpeg"></div>
+<p role="status" id="msg">等待图片</p><a hidden id="save">保存原始字节</a><img id="view" alt="">
+<script>
+const by=id=>document.getElementById(id),view=by('view'),save=by('save'),msg=by('msg');
+let url;
+function load(file){
+ save.hidden=true;
+ view.removeAttribute('src');
+ if(url)URL.revokeObjectURL(url);
+ const ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[file?.type];
+ if(!ext){msg.textContent='没有可用图片。请使用图片菜单的复制功能，或选择 PNG、JPEG、WebP 文件。';return}
+ url=URL.createObjectURL(file);
+ view.onerror=()=>msg.textContent='图片解码失败';
+ view.onload=()=>{
+ const w=view.naturalWidth,h=view.naturalHeight;
+ msg.textContent=w+' × '+h+' px · '+file.type+' · '+file.size+' bytes';
+ save.href=url;save.download='gemini-'+w+'x'+h+'.'+ext;save.hidden=false;
+ };
+ view.src=url;
+}
+by('choose').onchange=e=>load(e.target.files[0]);
+document.addEventListener('paste',e=>{e.preventDefault();load([...e.clipboardData.files].find(f=>f.type.startsWith('image/')))});
+</script></html>
