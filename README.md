@@ -13,22 +13,24 @@ $gemini-draw 从我指定的 Gemini 会话下载已生成的第二张图，保�
 
 需自行登录具备绘图权限的 Gemini 账号。提示词会发送给 Google，可能消耗账户额度。工具不要求提供 API 密钥，也不修改网络设置。
 
-## 下载质量
+## 全尺寸下载
 
-1. 首选 Gemini 自带的全尺寸下载，检查文件是否真实落盘。
-2. 浏览器下载失败时，在图片菜单选择复制。打开 [本地保存页](scripts/save.html)，按 Ctrl+V 或 Command+V，核对画面并保存。页面不向服务器发送图片。复制件可能仅有预览分辨率。
-3. 可选的 Python 脚本可独立核验 PNG、JPEG、WebP。建议在独立环境运行。
+从目标会话保留一份预览。进入 Gemini 侧栏的 Library → Media，打开相应图片，通过 Go to chat 核对会话与回复，点击 Download full size 并等待文件保存完成。具体操作、超时处理和复制件保存见[浏览器操作说明](scripts/browser.md)。
+
+使用 Python 3.10+ 核验 JPEG、PNG 或 WebP。仅在确认目标图片、官方全尺寸操作和下载事件返回的文件一致后使用 --confirmed-export。
 
 ~~~sh
 python -m pip install -r requirements.txt
-python scripts/verify.py candidate.png --preview preview.webp --source download
-python -m unittest discover -s tests
+python scripts/verify.py original.jpeg --preview preview.webp --source library --confirmed-export --require-original
+python -m unittest discover -s tests -v
 ~~~
 
-脚本返回实际格式、像素尺寸、SHA-256 和缩略图差异。original_verified 固定为 false，表示仅凭像素无法证明来源。来源还须通过网页导出过程确认。两张图即使缩略图一致也可能在细节上有差异。
+来源可选 library（资料库）、download（会话下载）、copy（复制件）或 preview（预览）。脚本离线运行，输出格式、尺寸、SHA-256 和画面差异。export_attested 记录操作者对下载过程的确认，脚本无法独立鉴定文件来源。
 
-## 验证范围
+original_verified 还要求来源为资料库或会话下载，两个文件可解码且彼此独立，导出尺寸两轴均不小于预览，宽高比偏差不超过 1%。将图像缩至 128 × 128 后，RGB 平均绝对差须不超过 8，各分区单通道平均差须不超过 32（满值 255）。这些经验阈值用于发现错图，细小标注仍需目视复核。加上 --require-original 后，核验通过返回 0，证据不足或不匹配返回 1，参数或文件读取错误返回 2。
 
-已在 Windows 的 Codex 内置浏览器验证 Gemini 生成、预览保存、图片菜单复制和本地 PNG 保存。一次实测中预览与复制件均为 1344 × 756，官方全尺寸下载未返回文件。页面语言、账号权限、浏览器和网络都可能影响结果。详见 [操作与排错](scripts/browser.md)。
+## 实测范围
+
+在 Windows 的 Codex 内置浏览器中，会话下载曾停留在提示阶段。通过资料库成功取得官方全尺寸 JPEG，尺寸为 1344 × 756，与该图的 WebP 预览相同。全尺寸导出不保证增加像素。页面语言、账号权限、浏览器和网络可能影响结果。
 
 此项目独立于 Google，未附带账号信息、会话链接或样图。

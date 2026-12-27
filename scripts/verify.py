@@ -26,9 +26,10 @@ def inspect(path):
     return meta, thumb
 
 
-def compare(candidate, preview=None, source="preview"):
+def compare(candidate, preview=None, source="preview", *, confirmed_export=False):
     result, thumb = inspect(candidate)
-    result.update(source=source, original_verified=False)
+    result.update(source=source, export_attested=confirmed_export,
+                  preview_match=None, original_verified=False)
     if preview:
         ref, small = inspect(preview)
         w, h = result["width"], result["height"]
@@ -36,9 +37,21 @@ def compare(candidate, preview=None, source="preview"):
         result["preview_size"] = [x, y]
         result["same_dimensions"] = (w, h) == (x, y)
         result["larger_both_axes"] = w > x and h > y
-        result["aspect_ratio_delta"] = round(abs(w * y / (h * x) - 1), 5)
+        delta = abs(w * y / (h * x) - 1)
+        result["aspect_ratio_delta"] = round(delta, 5)
         diff = ImageChops.difference(thumb, small)
-        result["mean_rgb_difference_0_255"] = round(sum(ImageStat.Stat(diff).mean) / 3, 3)
+        mean = sum(ImageStat.Stat(diff).mean) / 3
+        result["mean_rgb_difference_0_255"] = round(mean, 3)
+        # Catch localized substitutions that a global average can hide.
+        tiles = diff.resize((8, 8), Image.Resampling.BOX)
+        peak = max(high for low, high in tiles.getextrema())
+        result["max_tile_channel_difference"] = peak
+        result["preview_match"] = delta <= 0.01 and mean <= 8 and peak <= 32
+        result["original_verified"] = (
+            confirmed_export and source in ("library", "download")
+            and not Path(candidate).samefile(preview)
+            and w >= x and h >= y and result["preview_match"]
+        )
     return result
 
 
@@ -46,10 +59,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--preview", type=Path)
-    parser.add_argument("--source", choices=["download", "copy", "preview"], required=True)
+    parser.add_argument("--source", choices=["library", "download", "copy", "preview"], required=True)
+    parser.add_argument("--confirmed-export", action="store_true",
+                        help="Attest that the matching full-size UI action produced this file")
+    parser.add_argument("--require-original", action="store_true",
+                        help="Exit 1 if export evidence or image checks are insufficient")
     args = parser.parse_args()
     try:
-        print(json.dumps(compare(args.candidate, args.preview, args.source), indent=2))
+        result = compare(args.candidate, args.preview, args.source,
+                         confirmed_export=args.confirmed_export)
+        print(json.dumps(result, indent=2))
+        if args.require_original and not result["original_verified"]:
+            raise SystemExit(1)
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError,
             Image.DecompressionBombWarning) as error:
         parser.error(str(error))

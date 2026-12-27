@@ -40,6 +40,38 @@ class VerificationTests(unittest.TestCase):
         with self.assertRaises(OSError):
             compare(self.other)
 
+    def test_official_jpeg(self):
+        for size in [(160, 90), (320, 180)]:
+            Image.new("RGB", size, "red").save(self.other, format="JPEG")
+            r = compare(self.other, self.ref, "library", confirmed_export=True)
+            self.assertEqual(r["format"], "JPEG")
+            self.assertTrue(r["original_verified"])
+
+    def test_missing_evidence(self):
+        self.other.write_bytes(self.ref.read_bytes())
+        for src, ref, attested in [
+            ("library", self.ref, False), ("download", None, True),
+            ("copy", self.ref, True), ("preview", self.ref, True),
+            ("library", self.other, True)
+        ]:
+            with self.subTest(src=src, ref=ref):
+                r = compare(self.other, ref, src, confirmed_export=attested)
+                self.assertFalse(r["original_verified"])
+
+    def test_reject_bad_export(self):
+        for size, color in [((80, 45), "red"), ((200, 90), "red"), ((160, 90), "blue")]:
+            Image.new("RGB", size, color).save(self.other)
+            self.assertFalse(compare(self.other, self.ref, "library",
+                                     confirmed_export=True)["original_verified"])
+
+    def test_local_change(self):
+        im = Image.new("RGB", (160, 90), "red")
+        im.paste("blue", (0, 0, 20, 11))
+        im.save(self.other)
+        r = compare(self.other, self.ref, "library", confirmed_export=True)
+        self.assertLess(r["mean_rgb_difference_0_255"], 8)
+        self.assertFalse(r["preview_match"])
+
     def test_incomplete(self):
         self.other.write_bytes(self.ref.read_bytes()[:50])
         with self.assertRaises((OSError, SyntaxError)):

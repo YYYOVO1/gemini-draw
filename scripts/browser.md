@@ -1,16 +1,41 @@
-# Browser recipes
+# 浏览器下载与排错
 
-使用当前宿主允许的工具。下面的伪代码适用于已提供 tab.playwright 的浏览器环境。先确认目标回复和菜单，按当前页面的无障碍名称定位。不要照抄旧页面的元素编号。
+先记录目标 Gemini 会话地址和目标回复的预览。打开同一账号侧栏的 Library，等待 Media 区域加载，按缩略图找到目标，打开预览。若只有 Untitled，结合图片内容、文字和 Go to chat 核对。链接带回复片段时优先匹配具体回复。若源地址没有片段且同一会话含多个相似结果，先打开链接确认回复，再返回资料库。无法区分时暂停。
+
+以下示例适用于带 tab.playwright 的宿主。根据当前页面实际可访问名称调整定位器，传入已核对的目标会话绝对地址。整个调用至少留出 120 秒。保持本次下载独占，避免同时下载其他文件。
 
 ~~~js
-const event = tab.playwright.waitForEvent("download", {timeoutMs: 100000})
-  .then(d => d.path({timeoutMs: 90000}))
-  .catch(() => null)
-await verifiedDownloadMenuItem.click()
-const path = await event
+async function downloadFullSize(tab, sourceUrl) {
+  const page = tab.playwright
+  const dialog = page.getByRole("dialog")
+  const link = dialog.getByRole("link", {name: /^(Go to chat|前往聊天|转到对话)$/i})
+  const href = await link.getAttribute("href", {timeoutMs: 5000})
+  if (!href) throw Error("Missing chat link")
+  const target = new URL(sourceUrl)
+  const actual = new URL(href, await tab.url())
+  if (target.origin !== "https://gemini.google.com" ||
+      actual.origin !== target.origin ||
+      !/^\/(?:u\/\d+\/)?app\/[\w-]+\/?$/.test(target.pathname) ||
+      actual.pathname !== target.pathname ||
+      (target.hash && actual.hash !== target.hash)) {
+    throw Error("Check chat and reply before downloading")
+  }
+  const button = dialog.getByRole("button", {
+    name: /^(Download full size|下载完整尺寸|下载原图|下载全尺寸图片)$/i
+  })
+  await button.waitFor({state: "visible", timeoutMs: 5000})
+  const pending = page.waitForEvent("download", {timeoutMs: 45000})
+    .then(d => d.path({timeoutMs: 60000}))
+    .catch(error => ({error}))
+  await button.click({timeoutMs: 5000})
+  const path = await pending
+  if (path?.error) throw path.error
+  if (!path) throw Error("No completed download")
+  return path
+}
 ~~~
 
-将整个操作的运行时限设为至少 210 秒。若工具上限更低，分别检查页面状态和浏览器下载结果。出现 Downloading full size 仅表示已发起。若没有完成路径，保留原会话并说明具体失败阶段。
+若没有资料库、图片尚未同步或链接无法核对，回到指定会话。使用图片菜单或单图查看器中的下载控件，同样先注册下载事件。Downloading full size 只说明已发起。超时后检查本次下载状态，不能凭下载目录中最新的文件名判断成功。若页面只显示普通下载且无法确认全尺寸，省略 --confirmed-export。不要保存或分享私有会话地址到发布包。
 
 ## 复制保存
 
